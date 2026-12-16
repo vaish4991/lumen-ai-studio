@@ -146,19 +146,39 @@ def fetch_youtube_transcript(video_id: str) -> dict[str, Any]:
         except TranscriptUnavailableError:
             raise
         except Exception as exc:
+            # Fallback: check if yt-dlp can read publicly available subtitle tracks
+            yt_dlp_segments = _try_ytdlp_subtitles(video_id)
+            if yt_dlp_segments:
+                full_text = "\n".join(
+                    f"[{_fmt_ts(seg['start'])}] {seg['text']}" for seg in yt_dlp_segments
+                )
+                est_duration = int(
+                    yt_dlp_segments[-1]["start"] + yt_dlp_segments[-1]["duration"]
+                )
+                return {
+                    "segments": yt_dlp_segments,
+                    "full_text": full_text,
+                    "estimated_duration": est_duration,
+                }
+
             msg = str(exc).lower()
             if "private" in msg or "unavailable" in msg or "video unavailable" in msg:
                 raise TranscriptUnavailableError(
                     "This YouTube video is private, age-restricted, or unavailable."
                 ) from exc
+            if "ip" in msg or "requestblocked" in msg or "ipblocked" in msg or "cloud provider" in msg:
+                raise TranscriptUnavailableError(
+                    "YouTube blocked automated transcript fetching from this cloud server IP. "
+                    "Please paste the video transcript in the manual transcript box below to analyze it."
+                ) from exc
             if "disabled" in msg or "no transcript" in msg or "subtitles" in msg:
                 raise TranscriptUnavailableError(
                     "Captions/transcripts are disabled or unavailable for this video. "
-                    "You can paste a permitted transcript manually below as an alternative."
+                    "Please paste a permitted transcript in the box below to analyze it."
                 ) from exc
             raise TranscriptUnavailableError(
-                f"Could not retrieve transcript for this video: {exc}. "
-                "You can paste a transcript manually to analyze it."
+                "Could not automatically retrieve the transcript for this video. "
+                "Please paste the transcript manually in the box below to analyze it."
             ) from exc
 
     segments: list[dict[str, Any]] = []
@@ -222,6 +242,59 @@ def parse_manual_transcript(raw_text: str) -> dict[str, Any]:
         "full_text": full_text,
         "estimated_duration": segments[-1]["start"] + 15 if segments else 0,
     }
+
+
+def _try_ytdlp_subtitles(video_id: str) -> list[dict[str, Any]]:
+    """Attempt to read publicly available JSON3 subtitles via yt-dlp without downloading video."""
+    try:
+        import yt_dlp
+
+        canonical_url = f"https://www.youtube.com/watch?v={video_id}"
+        ydl_opts = {
+            "quiet": True,
+            "no_warnings": True,
+            "skip_download": True,
+            "writesubtitles": True,
+            "writeautomaticsub": True,
+        }
+        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+            info = ydl.extract_info(canonical_url, download=False)
+            if not info:
+                return []
+            subs = info.get("subtitles") or {}
+            auto_subs = info.get("automatic_captions") or {}
+            track_list = None
+            for lang in ("en", "en-US", "en-GB", "hi", "mr"):
+                if lang in subs:
+                    track_list = subs[lang]
+                    break
+                if lang in auto_subs:
+                    track_list = auto_subs[lang]
+                    break
+            if not track_list:
+                return []
+            json3_url = next(
+                (t.get("url") for t in track_list if t.get("ext") == "json3" and t.get("url")),
+                None,
+            )
+            if not json3_url:
+                return []
+            with httpx.Client(timeout=8.0) as client:
+                resp = client.get(json3_url)
+                if resp.status_code != 200:
+                    return []
+                data = resp.json()
+            segments: list[dict[str, Any]] = []
+            for ev in data.get("events", []):
+                segs = ev.get("segs") or []
+                text = "".join(s.get("utf8", "") for s in segs).replace("\n", " ").strip()
+                if text:
+                    start_sec = int((ev.get("tStartMs") or 0) / 1000)
+                    dur_sec = round((ev.get("dDurationMs") or 2000) / 1000, 2)
+                    segments.append({"start": start_sec, "duration": dur_sec, "text": text})
+            return segments
+    except Exception:
+        return []
 
 
 def _fmt_ts(seconds: int) -> str:

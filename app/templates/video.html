@@ -18,9 +18,9 @@
         <i data-lucide="sparkles"></i> Analyze Video
       </button>
     </div>
-    <details>
-      <summary class="text-muted" style="cursor:pointer;font-size:13px;">Optional: Paste permitted transcript manually (if video captions are disabled)</summary>
-      <textarea class="textarea" id="manual-transcript" rows="4" placeholder="[00:00] Introduction..." style="margin-top:10px;"></textarea>
+    <details id="manual-transcript-details">
+      <summary class="text-muted" style="cursor:pointer;font-size:13px;">Optional: Paste permitted transcript manually (if video captions are disabled or blocked)</summary>
+      <textarea class="textarea" id="manual-transcript" rows="5" placeholder="[00:00] Introduction..." style="margin-top:10px;"></textarea>
     </details>
   </form>
   <div id="video-loading" style="display:none;margin-top:16px;">
@@ -198,6 +198,11 @@
       window.location.href = `/video?id=${res.video.id}`;
     } catch (err) {
       Lumen.toast(err.message, "error");
+      if (err.message.toLowerCase().includes("transcript")) {
+        const det = document.getElementById("manual-transcript-details");
+        if (det) det.open = true;
+        document.getElementById("manual-transcript")?.focus();
+      }
       btn.disabled = false;
       loader.style.display = "none";
     }
