@@ -113,6 +113,26 @@ class AIService:
             ) from exc
         raise AIProviderError(f"{provider.upper()} request failed: {msg}") from exc
 
+    def _gemini_generate_with_fallback(self, client, contents, config):
+        try:
+            return client.models.generate_content(
+                model=settings.GEMINI_MODEL,
+                contents=contents,
+                config=config,
+            )
+        except Exception as exc:
+            msg = str(exc).lower()
+            if (
+                ("404" in msg or "not_found" in msg or "no longer available" in msg)
+                and settings.GEMINI_MODEL != "gemini-3.5-flash-lite"
+            ):
+                return client.models.generate_content(
+                    model="gemini-3.5-flash-lite",
+                    contents=contents,
+                    config=config,
+                )
+            raise
+
     def generate_text(
         self,
         prompt: str,
@@ -129,10 +149,8 @@ class AIService:
                     temperature=temperature,
                     system_instruction=system_instruction or None,
                 )
-                response = client.models.generate_content(
-                    model=settings.GEMINI_MODEL,
-                    contents=prompt,
-                    config=config,
+                response = self._gemini_generate_with_fallback(
+                    client, prompt, config
                 )
                 return (response.text or "").strip()
             except AIProviderError:
@@ -181,10 +199,8 @@ class AIService:
                     system_instruction=json_instruction,
                     response_mime_type="application/json",
                 )
-                response = client.models.generate_content(
-                    model=settings.GEMINI_MODEL,
-                    contents=prompt,
-                    config=config,
+                response = self._gemini_generate_with_fallback(
+                    client, prompt, config
                 )
                 return _parse_json_response(response.text or "{}")
             except AIProviderError:
@@ -231,10 +247,8 @@ class AIService:
                 }
                 if json_mode:
                     config_kwargs["response_mime_type"] = "application/json"
-                response = client.models.generate_content(
-                    model=settings.GEMINI_MODEL,
-                    contents=[part, prompt],
-                    config=types.GenerateContentConfig(**config_kwargs),
+                response = self._gemini_generate_with_fallback(
+                    client, [part, prompt], types.GenerateContentConfig(**config_kwargs)
                 )
                 text = (response.text or "").strip()
                 return _parse_json_response(text) if json_mode else text

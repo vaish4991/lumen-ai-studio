@@ -216,18 +216,26 @@ def parse_manual_transcript(raw_text: str) -> dict[str, Any]:
     if not lines:
         raise TranscriptUnavailableError("Provided transcript text is empty.")
 
+    yt_copy_re = re.compile(
+        r"^(\d{1,2}):(\d{2})(?:\d{1,2}\s+minutes?,\s+\d{1,2}\s+seconds?)?\s*(.*)$"
+    )
     ts_re = re.compile(r"^\[?(\d{1,2}):(\d{2})(?::(\d{2}))?\]?\s*(.*)$")
     segments: list[dict[str, Any]] = []
     running_sec = 0
 
     for line in lines:
         m = ts_re.match(line)
+        yt_m = yt_copy_re.match(line) if not m else None
         if m:
             if m.group(3) is not None:
                 sec = int(m.group(1)) * 3600 + int(m.group(2)) * 60 + int(m.group(3))
             else:
                 sec = int(m.group(1)) * 60 + int(m.group(2))
             text = m.group(4).strip()
+            running_sec = sec
+        elif yt_m:
+            sec = int(yt_m.group(1)) * 60 + int(yt_m.group(2))
+            text = yt_m.group(3).strip()
             running_sec = sec
         else:
             sec = running_sec
