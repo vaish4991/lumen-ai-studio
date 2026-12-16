@@ -1,0 +1,286 @@
+{% extends "base.html" %}
+{% block title %}Video Intelligence — LUMEN{% endblock %}
+{% block page_subtitle %}YouTube Video Intelligence & Transcript Analysis{% endblock %}
+
+{% block content %}
+<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:20px;">
+  <div>
+    <h1>YouTube Video Intelligence</h1>
+    <p class="text-muted" style="margin:4px 0 0;">Extract real transcript timestamps, multi-length summaries, chapters, and grounded Q&A.</p>
+  </div>
+</div>
+
+<div class="card" style="margin-bottom:24px;">
+  <form id="video-analyze-form" style="display:flex;flex-direction:column;gap:14px;">
+    <div style="display:flex;gap:10px;flex-wrap:wrap;">
+      <input class="input" id="yt-url" type="url" required placeholder="https://www.youtube.com/watch?v=..." value="{{ prefill_url or (selected_video.video_url if selected_video else '') }}" style="flex:1;min-width:260px;" />
+      <button type="submit" class="btn btn-primary" id="yt-submit-btn">
+        <i data-lucide="sparkles"></i> Analyze Video
+      </button>
+    </div>
+    <details>
+      <summary class="text-muted" style="cursor:pointer;font-size:13px;">Optional: Paste permitted transcript manually (if video captions are disabled)</summary>
+      <textarea class="textarea" id="manual-transcript" rows="4" placeholder="[00:00] Introduction..." style="margin-top:10px;"></textarea>
+    </details>
+  </form>
+  <div id="video-loading" style="display:none;margin-top:16px;">
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
+      <div class="spinner"></div>
+      <span class="text-muted" id="video-loading-text">Extracting transcript and synthesizing intelligence...</span>
+    </div>
+    <div class="progress-bar-track"><div class="progress-bar-fill" style="width:68%;"></div></div>
+  </div>
+</div>
+
+<div class="grid" style="grid-template-columns: 280px minmax(0,1fr);gap:20px;">
+  <div class="card" style="height:fit-content;">
+    <h3 style="margin-bottom:12px;">Analyzed Videos</h3>
+    {% if videos %}
+      <div style="display:flex;flex-direction:column;gap:8px;">
+        {% for v in videos %}
+        <a href="/video?id={{ v.id }}" class="card-elevated {% if selected_video and selected_video.id == v.id %}badge-purple{% endif %}" style="padding:10px 12px;display:block;">
+          <div style="font-size:13.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">{{ v.title }}</div>
+          <div class="text-muted" style="font-size:11.5px;">{{ v.channel }}</div>
+        </a>
+        {% endfor %}
+      </div>
+    {% else %}
+      <p class="text-muted" style="font-size:13px;">No videos analyzed yet.</p>
+    {% endif %}
+  </div>
+
+  <div id="video-result-area">
+    {% if selected_video and selected_analysis %}
+      {% set ana = selected_analysis.detailed_analysis %}
+      <div class="card" style="margin-bottom:20px;">
+        <div style="display:flex;gap:18px;flex-wrap:wrap;align-items:center;justify-content:space-between;">
+          <div style="display:flex;gap:16px;align-items:center;flex:1;min-width:260px;">
+            {% if selected_video.thumbnail_url %}
+              <img src="{{ selected_video.thumbnail_url }}" alt="Thumbnail" style="width:140px;height:80px;object-fit:cover;border-radius:10px;border:1px solid var(--border-subtle);" />
+            {% endif %}
+            <div>
+              <h2 style="margin-bottom:4px;">{{ selected_video.title }}</h2>
+              <div class="text-muted" style="font-size:13px;">{{ selected_video.channel }} • {{ ana.get('estimated_reading_time', 'Read') }}</div>
+              <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;">
+                <span class="badge badge-purple">{{ ana.get('main_topic', 'Video Intelligence') }}</span>
+                <a href="{{ selected_video.video_url }}" target="_blank" class="badge badge-teal">Open on YouTube ↗</a>
+              </div>
+            </div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button class="btn btn-secondary btn-sm" onclick="Lumen.downloadFile('/api/export/pdf', {source_type:'video', source_id:{{ selected_video.id }}}, 'video_summary.pdf')">Export PDF</button>
+            <button class="btn btn-secondary btn-sm" onclick="Lumen.downloadFile('/api/export/text', {source_type:'video', source_id:{{ selected_video.id }}, format:'txt'}, 'transcript.txt')">Export TXT</button>
+          </div>
+        </div>
+        <p style="margin-top:16px;color:var(--text-main);">{{ ana.get('overall_summary', selected_analysis.summary) }}</p>
+
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px;">
+          <span class="text-muted" style="font-size:12.5px;">Translate summary:</span>
+          <button class="btn btn-ghost btn-sm" onclick="translateVideo({{ selected_video.id }}, 'English')">English</button>
+          <button class="btn btn-ghost btn-sm" onclick="translateVideo({{ selected_video.id }}, 'Hindi')">Hindi</button>
+          <button class="btn btn-ghost btn-sm" onclick="translateVideo({{ selected_video.id }}, 'Marathi')">Marathi</button>
+        </div>
+        <div id="video-translation-box" class="card-elevated" style="display:none;margin-top:12px;"></div>
+      </div>
+
+      <div class="card" style="margin-bottom:20px;">
+        <div class="tabs" data-tab-group="video-tabs">
+          <button class="tab-btn active" data-tab-target="v-summary">Smart Summary</button>
+          <button class="tab-btn" data-tab-target="v-highlights">Highlights</button>
+          <button class="tab-btn" data-tab-target="v-chapters">Chapters</button>
+          <button class="tab-btn" data-tab-target="v-intel">Deep Intelligence</button>
+          <button class="tab-btn" data-tab-target="v-graph">Concept Graph</button>
+          <button class="tab-btn" data-tab-target="v-projects">Project Ideas</button>
+          <button class="tab-btn" data-tab-target="v-chat">Video Chatbot</button>
+        </div>
+
+        <div id="v-summary" class="tab-panel active" data-tab-panel="video-tabs">
+          {% set sm = ana.get('smart_summary', {}) %}
+          <div class="grid grid-2">
+            <div class="card-elevated"><h3>30-Second Summary</h3><p class="text-muted">{{ sm.get('summary_30s', '') }}</p></div>
+            <div class="card-elevated"><h3>Beginner Explanation</h3><p class="text-muted">{{ sm.get('beginner_explanation', '') }}</p></div>
+          </div>
+          <div class="card-elevated" style="margin-top:14px;"><h3>2-Minute Summary</h3><p class="text-muted">{{ sm.get('summary_2m', '') }}</p></div>
+          <div class="card-elevated" style="margin-top:14px;"><h3>Detailed Breakdown</h3><p class="text-muted" style="white-space:pre-line;">{{ sm.get('detailed_summary', '') }}</p></div>
+        </div>
+
+        <div id="v-highlights" class="tab-panel" data-tab-panel="video-tabs">
+          <div class="grid grid-2">
+            {% for h in ana.get('important_highlights', []) %}
+            <div class="card-elevated">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+                <strong>{{ h.get('topic', '') }}</strong>
+                <a href="{{ selected_video.video_url }}&t={{ h.get('seconds', 0) }}s" target="_blank" class="badge badge-teal">{{ h.get('timestamp', '00:00') }} ↗</a>
+              </div>
+              <p class="text-muted" style="font-size:13.5px;margin:0 0 8px;">{{ h.get('explanation', '') }}</p>
+              <div style="font-size:12px;color:var(--accent-primary);">Why it matters: {{ h.get('importance', '') }}</div>
+            </div>
+            {% endfor %}
+          </div>
+        </div>
+
+        <div id="v-chapters" class="tab-panel" data-tab-panel="video-tabs">
+          <div style="display:flex;flex-direction:column;gap:10px;">
+            {% for ch in ana.get('chapters', []) %}
+            <div class="card-elevated" style="display:flex;justify-content:space-between;align-items:center;gap:12px;">
+              <div>
+                <a href="{{ selected_video.video_url }}&t={{ ch.get('seconds', 0) }}s" target="_blank" class="badge badge-purple">{{ ch.get('timestamp', '00:00') }}</a>
+                <strong style="margin-left:10px;">{{ ch.get('title', '') }}</strong>
+                <div class="text-muted" style="font-size:13px;margin-top:4px;">{{ ch.get('summary', '') }}</div>
+              </div>
+            </div>
+            {% endfor %}
+          </div>
+        </div>
+
+        <div id="v-intel" class="tab-panel" data-tab-panel="video-tabs">
+          {% set ai = ana.get('additional_intelligence', {}) %}
+          <div class="grid grid-2">
+            <div class="card-elevated"><h3>Key Concepts</h3><ul>{% for c in ai.get('key_concepts', []) %}<li>{{ c }}</li>{% endfor %}</ul></div>
+            <div class="card-elevated"><h3>Actionable Takeaways</h3><ul>{% for c in ai.get('actionable_takeaways', []) %}<li>{{ c }}</li>{% endfor %}</ul></div>
+            <div class="card-elevated"><h3>Main Arguments</h3><ul>{% for c in ai.get('main_arguments', []) %}<li>{{ c }}</li>{% endfor %}</ul></div>
+            <div class="card-elevated"><h3>Further Research</h3><ul>{% for c in ai.get('further_research', []) %}<li>{{ c }}</li>{% endfor %}</ul></div>
+          </div>
+        </div>
+
+        <div id="v-graph" class="tab-panel" data-tab-panel="video-tabs">
+          <div id="video-kg-canvas"></div>
+          <div id="video-kg-detail" class="card-elevated" style="margin-top:12px;">Click a concept node to inspect its description.</div>
+        </div>
+
+        <div id="v-projects" class="tab-panel" data-tab-panel="video-tabs">
+          <button class="btn btn-primary btn-sm" onclick="generateVideoProjects({{ selected_video.id }})">Generate AI Project Ideas</button>
+          <div id="video-projects-box" class="grid grid-2" style="margin-top:16px;"></div>
+        </div>
+
+        <div id="v-chat" class="tab-panel" data-tab-panel="video-tabs">
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
+            <button class="btn btn-ghost btn-sm" onclick="askVideoQuick('What are the five most important points?')">5 key points</button>
+            <button class="btn btn-ghost btn-sm" onclick="askVideoQuick('Explain the main concept in simple language.')">Explain simply</button>
+            <button class="btn btn-ghost btn-sm" onclick="askVideoQuick('Give me 5 interview questions based on this video.')">Interview questions</button>
+          </div>
+          <div id="video-chat-log" style="max-height:320px;overflow-y:auto;display:flex;flex-direction:column;gap:10px;margin-bottom:12px;"></div>
+          <form id="video-chat-form" style="display:flex;gap:8px;">
+            <input class="input" id="video-chat-input" placeholder="Ask anything about this video..." required />
+            <button type="submit" class="btn btn-primary">Ask</button>
+          </form>
+        </div>
+      </div>
+    {% else %}
+      <div class="card" style="text-align:center;padding:56px 24px;">
+        <i data-lucide="video" style="width:40px;height:40px;color:var(--accent-primary);margin-bottom:12px;"></i>
+        <h2>Paste any YouTube URL to begin</h2>
+        <p class="text-muted" style="max-width:440px;margin:8px auto 0;">LUMEN extracts real transcript timestamps, builds chapter markers, summarizes at 4 depths, and indexes the video for grounded Q&A.</p>
+      </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  document.getElementById("video-analyze-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const btn = document.getElementById("yt-submit-btn");
+    const loader = document.getElementById("video-loading");
+    btn.disabled = true;
+    loader.style.display = "block";
+    try {
+      const res = await Lumen.apiFetch("/api/video/analyze", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          video_url: document.getElementById("yt-url").value.trim(),
+          manual_transcript: document.getElementById("manual-transcript").value.trim() || null,
+        }),
+      });
+      Lumen.toast("Video analyzed successfully!", "success");
+      window.location.href = `/video?id=${res.video.id}`;
+    } catch (err) {
+      Lumen.toast(err.message, "error");
+      btn.disabled = false;
+      loader.style.display = "none";
+    }
+  });
+
+  {% if selected_video and selected_analysis %}
+  Lumen.renderKnowledgeGraph("video-kg-canvas", {{ selected_analysis.knowledge_graph_json | tojson }}, "video-kg-detail");
+
+  async function translateVideo(videoId, lang) {
+    const box = document.getElementById("video-translation-box");
+    box.style.display = "block";
+    box.innerHTML = "Translating...";
+    try {
+      const data = await Lumen.apiFetch(`/api/video/${videoId}/translate`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ language: lang }),
+      });
+      box.innerHTML = `<strong>${Lumen.escapeHtml(data.language)} Translation</strong><p style="margin:6px 0 0;">${Lumen.escapeHtml(data.summary)}</p>`;
+    } catch (err) {
+      box.innerHTML = `<span style="color:var(--danger);">${Lumen.escapeHtml(err.message)}</span>`;
+    }
+  }
+
+  async function generateVideoProjects(videoId) {
+    const box = document.getElementById("video-projects-box");
+    box.innerHTML = `<div class="spinner"></div>`;
+    try {
+      const data = await Lumen.apiFetch(`/api/video/${videoId}/projects`, { method: "POST" });
+      box.innerHTML = (data.projects || []).map((p) => `
+        <div class="card-elevated">
+          <span class="badge badge-purple" style="margin-bottom:8px;">AI-Generated Idea</span>
+          <h3>${Lumen.escapeHtml(p.project_title)}</h3>
+          <p class="text-muted" style="font-size:13px;">${Lumen.escapeHtml(p.problem_statement)}</p>
+          <div style="font-size:12.5px;"><strong>Stack:</strong> ${(p.tech_stack || []).map(Lumen.escapeHtml).join(", ")}</div>
+        </div>
+      `).join("");
+    } catch (err) {
+      box.innerHTML = `<span style="color:var(--danger);">${Lumen.escapeHtml(err.message)}</span>`;
+    }
+  }
+
+  let videoConvId = null;
+  function askVideoQuick(text) {
+    document.getElementById("video-chat-input").value = text;
+    document.getElementById("video-chat-form").dispatchEvent(new Event("submit"));
+  }
+
+  document.getElementById("video-chat-form")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const input = document.getElementById("video-chat-input");
+    const log = document.getElementById("video-chat-log");
+    const msg = input.value.trim();
+    if (!msg) return;
+    input.value = "";
+    log.innerHTML += `<div class="card-elevated" style="align-self:flex-end;max-width:80%;padding:10px 14px;">${Lumen.escapeHtml(msg)}</div>`;
+    const thinking = document.createElement("div");
+    thinking.className = "card-glass";
+    thinking.style.cssText = "padding:10px 14px;display:flex;align-items:center;gap:10px;";
+    thinking.innerHTML = `<div class="spinner"></div><span class="text-muted">Thinking...</span>`;
+    log.appendChild(thinking);
+    log.scrollTop = log.scrollHeight;
+    try {
+      const res = await Lumen.apiFetch("/api/chat/message", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          message: msg,
+          conversation_id: videoConvId,
+          content_type: "video",
+          content_id: {{ selected_video.id }},
+        }),
+      });
+      thinking.remove();
+      videoConvId = res.conversation_id;
+      const refs = (res.message.source_references || []).map((r) => `<span class="badge badge-teal">${Lumen.escapeHtml(r.reference)}</span>`).join(" ");
+      log.innerHTML += `<div class="card-glass prose" style="padding:12px 16px;">${Lumen.renderMarkdown(res.message.content)}<div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap;">${refs}</div></div>`;
+      log.scrollTop = log.scrollHeight;
+    } catch (err) {
+      thinking.remove();
+      Lumen.toast(err.message, "error");
+    }
+  });
+  {% endif %}
+</script>
+{% endblock %}

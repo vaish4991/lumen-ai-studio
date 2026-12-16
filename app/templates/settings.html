@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% block title %}Settings — LUMEN{% endblock %}
+{% block page_subtitle %}Workspace & AI Provider Configuration{% endblock %}
+
+{% block content %}
+<div style="margin-bottom:20px;">
+  <h1>Settings</h1>
+  <p class="text-muted" style="margin:4px 0 0;">Manage your AI provider preference and view environment configuration.</p>
+</div>
+
+<div class="grid grid-2">
+  <div class="card">
+    <h2 style="margin-bottom:14px;">AI Provider Configuration</h2>
+    <div style="display:flex;flex-direction:column;gap:12px;margin-bottom:18px;">
+      <div class="card-elevated" style="display:flex;justify-content:space-between;align-items:center;">
+        <div>
+          <strong>Gemini API (Primary)</strong>
+          <div class="text-muted" style="font-size:12.5px;">Model: {{ provider_status.gemini.model }}</div>
+        </div>
+        <span class="badge {% if provider_status.gemini.configured %}badge-teal{% else %}badge-danger{% endif %}">{{ provider_status.gemini.status }}</span>
+      </div>
+      <div class="card-elevated" style="display:flex;justify-content:space-between;align-items:center;">
+        <div>
+          <strong>OpenAI API (Optional)</strong>
+          <div class="text-muted" style="font-size:12.5px;">Model: {{ provider_status.openai.model }}</div>
+        </div>
+        <span class="badge {% if provider_status.openai.configured %}badge-teal{% else %}badge-danger{% endif %}">{{ provider_status.openai.status }}</span>
+      </div>
+    </div>
+
+    <form id="provider-form" style="display:flex;gap:10px;align-items:center;">
+      <select class="select" id="preferred-provider" style="flex:1;">
+        <option value="gemini" {% if provider_status.active_provider == 'gemini' %}selected{% endif %}>Gemini (Primary)</option>
+        <option value="openai" {% if provider_status.active_provider == 'openai' %}selected{% endif %}>OpenAI (Alternative)</option>
+      </select>
+      <button type="submit" class="btn btn-primary">Save Provider</button>
+    </form>
+  </div>
+
+  <div class="card">
+    <h2 style="margin-bottom:14px;">Account & Limits</h2>
+    <div class="card-elevated" style="margin-bottom:12px;">
+      <div class="text-muted" style="font-size:12.5px;">Signed in as</div>
+      <strong>{{ user.name }} ({{ user.email }})</strong>
+    </div>
+    <div class="card-elevated">
+      <div class="text-muted" style="font-size:12.5px;">Maximum Upload Size</div>
+      <strong>{{ max_upload_mb }} MB</strong>
+      <p class="text-muted" style="font-size:12.5px;margin:6px 0 0;">Configure <code>GEMINI_API_KEY</code>, <code>OPENAI_API_KEY</code>, and <code>MAX_UPLOAD_SIZE_MB</code> in your <code>.env</code> file.</p>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  document.getElementById("provider-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      await Lumen.apiFetch("/api/settings/provider", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ preferred_provider: document.getElementById("preferred-provider").value }),
+      });
+      Lumen.toast("AI provider updated!", "success");
+      window.location.reload();
+    } catch (err) {
+      Lumen.toast(err.message, "error");
+    }
+  });
+</script>
+{% endblock %}

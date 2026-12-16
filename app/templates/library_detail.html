@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+{% block title %}{{ item.title }} — Library Detail{% endblock %}
+{% block page_subtitle %}Knowledge Library • Item Detail{% endblock %}
+
+{% block content %}
+<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:20px;">
+  <div>
+    <a href="/library" class="text-muted" style="font-size:13px;">← Back to Library</a>
+    <h1 style="margin-top:4px;">{{ item.title }}</h1>
+  </div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;">
+    <a href="/{{ 'video' if item_type == 'video' else ('image' if item.file_type == 'image' else 'research') }}?id={{ item.id }}" class="btn btn-primary btn-sm">Open in Analyzer</a>
+    <button class="btn btn-secondary btn-sm" onclick="Lumen.downloadFile('/api/export/pdf', {source_type:'{{ item_type }}', source_id:{{ item.id }}}, 'lumen_report.pdf')">Export PDF</button>
+    <button class="btn btn-secondary btn-sm" onclick="Lumen.downloadFile('/api/export/text', {source_type:'{{ item_type }}', source_id:{{ item.id }}, format:'txt'}, 'source_text.txt')">Export TXT</button>
+  </div>
+</div>
+
+<div class="grid grid-2" style="margin-bottom:20px;">
+  <div class="card">
+    <h3 style="margin-bottom:12px;">Organize & Tag</h3>
+    <form id="lib-meta-form" style="display:flex;flex-direction:column;gap:10px;">
+      <div>
+        <label class="label">Title</label>
+        <input class="input" id="meta-title" value="{{ item.title }}" />
+      </div>
+      <div>
+        <label class="label">Folder</label>
+        <input class="input" id="meta-folder" value="{{ item.folder_name }}" />
+      </div>
+      <div>
+        <label class="label">Tags (comma-separated)</label>
+        <input class="input" id="meta-tags" value="{{ tags|join(', ') }}" placeholder="ai, transformers, exam" />
+      </div>
+      <button type="submit" class="btn btn-primary btn-sm">Save Metadata</button>
+    </form>
+  </div>
+
+  <div class="card">
+    <h3 style="margin-bottom:10px;">Summary & Key Insights</h3>
+    {% if analysis %}
+      <p class="text-muted">{{ analysis.summary }}</p>
+      <ul>{% for kp in analysis.key_points or [] %}<li>{{ kp }}</li>{% endfor %}</ul>
+    {% else %}
+      <p class="text-muted">No AI analysis generated yet.</p>
+    {% endif %}
+  </div>
+</div>
+
+{% if analysis and analysis.knowledge_graph_json %}
+<div class="card" style="margin-bottom:20px;">
+  <h3 style="margin-bottom:12px;">Concept Knowledge Graph</h3>
+  <div id="detail-kg-canvas"></div>
+  <div id="detail-kg-info" class="card-elevated" style="margin-top:10px;">Click a concept node to inspect it.</div>
+</div>
+{% endif %}
+
+<div class="card">
+  <h3 style="margin-bottom:10px;">Extracted Source Content</h3>
+  <pre style="max-height:340px;overflow-y:auto;white-space:pre-wrap;font-family:var(--font-mono);font-size:12.5px;color:var(--text-secondary);background:#090D18;padding:16px;border-radius:10px;">{{ item.transcript if item_type == 'video' else item.extracted_text }}</pre>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  document.getElementById("lib-meta-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const tags = document.getElementById("meta-tags").value.split(",").map(s => s.trim()).filter(Boolean);
+    try {
+      await Lumen.apiFetch("/api/library/save", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          item_type: "{{ item_type }}",
+          item_id: {{ item.id }},
+          title: document.getElementById("meta-title").value.trim(),
+          folder_name: document.getElementById("meta-folder").value.trim(),
+          tags,
+        }),
+      });
+      Lumen.toast("Metadata saved!", "success");
+    } catch (err) {
+      Lumen.toast(err.message, "error");
+    }
+  });
+
+  {% if analysis and analysis.knowledge_graph_json %}
+  Lumen.renderKnowledgeGraph("detail-kg-canvas", {{ analysis.knowledge_graph_json | tojson }}, "detail-kg-info");
+  {% endif %}
+</script>
+{% endblock %}

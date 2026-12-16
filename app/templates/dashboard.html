@@ -1,0 +1,117 @@
+{% extends "base.html" %}
+{% block title %}Dashboard — LUMEN{% endblock %}
+{% block page_subtitle %}Overview • Knowledge Processing Studio{% endblock %}
+
+{% block content %}
+<div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:16px;margin-bottom:24px;">
+  <div>
+    <h1>Welcome back, {{ user.name.split()[0] }}</h1>
+    <p class="text-muted" style="margin:4px 0 0;">Less time consuming information. More time understanding it.</p>
+  </div>
+  <div style="display:flex;gap:10px;flex-wrap:wrap;">
+    <a href="/video" class="btn btn-primary btn-sm"><i data-lucide="video"></i> Analyze YouTube</a>
+    <a href="/research" class="btn btn-secondary btn-sm"><i data-lucide="file-up"></i> Upload Paper</a>
+    <a href="/image" class="btn btn-secondary btn-sm"><i data-lucide="image"></i> Upload Image</a>
+    <a href="/assistant" class="btn btn-teal btn-sm"><i data-lucide="sparkles"></i> Ask AI</a>
+  </div>
+</div>
+
+{% if not provider_status.active_ready %}
+<div class="card" style="border-color:rgba(251,191,36,0.35);background:rgba(251,191,36,0.06);margin-bottom:22px;display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;">
+  <div>
+    <strong style="color:var(--warning);">AI Provider Key Not Configured ({{ provider_status.active_provider|upper }})</strong>
+    <p class="text-muted" style="margin:4px 0 0;font-size:13.5px;">Add <code>GEMINI_API_KEY</code> or <code>OPENAI_API_KEY</code> in your <code>.env</code> file to enable live AI analysis.</p>
+  </div>
+  <a href="/settings" class="btn btn-secondary btn-sm">Open Settings</a>
+</div>
+{% endif %}
+
+<div class="grid grid-4" style="margin-bottom:24px;">
+  <div class="card">
+    <div class="text-muted" style="font-size:13px;">Documents Analyzed</div>
+    <div style="font-size:30px;font-weight:700;margin-top:6px;">{{ stats.total_documents }}</div>
+  </div>
+  <div class="card">
+    <div class="text-muted" style="font-size:13px;">Videos Summarized</div>
+    <div style="font-size:30px;font-weight:700;margin-top:6px;color:var(--accent-primary);">{{ stats.total_videos }}</div>
+  </div>
+  <div class="card">
+    <div class="text-muted" style="font-size:13px;">Images Decoded</div>
+    <div style="font-size:30px;font-weight:700;margin-top:6px;">{{ stats.total_images }}</div>
+  </div>
+  <div class="card">
+    <div class="text-muted" style="font-size:13px;">Study Materials</div>
+    <div style="font-size:30px;font-weight:700;margin-top:6px;color:var(--accent-secondary);">{{ stats.study_materials_generated }}</div>
+  </div>
+</div>
+
+<div class="grid grid-2">
+  <div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+      <h2>Recent Activity</h2>
+      <a href="/library" class="btn btn-ghost btn-sm">View Library</a>
+    </div>
+    {% if stats.recent_items %}
+      <div style="display:flex;flex-direction:column;gap:10px;">
+        {% for item in stats.recent_items %}
+        <a href="{{ item.url }}" class="card-elevated card-hover" style="display:flex;justify-content:space-between;align-items:center;padding:14px;">
+          <div style="min-width:0;">
+            <div style="font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">{{ item.title }}</div>
+            <div class="text-muted" style="font-size:12.5px;">{{ item.subtitle }}</div>
+          </div>
+          <span class="badge {% if item.status == 'completed' %}badge-teal{% else %}badge-purple{% endif %}">{{ item.type|title }}</span>
+        </a>
+        {% endfor %}
+      </div>
+    {% else %}
+      <div style="text-align:center;padding:36px 16px;">
+        <i data-lucide="sparkles" style="width:34px;height:34px;color:var(--accent-primary);margin-bottom:10px;"></i>
+        <h3>Your intelligence workspace is ready</h3>
+        <p class="text-muted" style="font-size:13.5px;max-width:340px;margin:8px auto 18px;">
+          Analyze a YouTube lecture or upload a research paper to generate summaries, flashcards, and concept graphs.
+        </p>
+        <div style="display:flex;gap:10px;justify-content:center;">
+          <a href="/video" class="btn btn-primary btn-sm">Analyze Video</a>
+          <a href="/research" class="btn btn-secondary btn-sm">Upload Paper</a>
+        </div>
+      </div>
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <h2 style="margin-bottom:16px;">Knowledge Processing Breakdown</h2>
+    <div style="height:260px;position:relative;">
+      <canvas id="statsChart"></canvas>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const ctx = document.getElementById("statsChart");
+  if (ctx && window.Chart) {
+    new Chart(ctx, {
+      type: "bar",
+      data: {
+        labels: {{ stats.breakdown.labels | tojson }},
+        datasets: [{
+          label: "Items Processed",
+          data: {{ stats.breakdown.counts | tojson }},
+          backgroundColor: ["#9B8CFF", "#6BE7CF", "#7C6FF6", "#34D399"],
+          borderRadius: 8,
+        }],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { display: false } },
+        scales: {
+          x: { ticks: { color: "#9AA6B8" }, grid: { display: false } },
+          y: { beginAtZero: true, ticks: { color: "#9AA6B8", precision: 0 }, grid: { color: "rgba(255,255,255,0.06)" } },
+        },
+      },
+    });
+  }
+</script>
+{% endblock %}

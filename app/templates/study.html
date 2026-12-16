@@ -1,0 +1,233 @@
+{% extends "base.html" %}
+{% block title %}Smart Study Workspace — LUMEN{% endblock %}
+{% block page_subtitle %}Smart Notes, Flashcards, Quizzes & Revision Mode{% endblock %}
+
+{% block content %}
+<div style="margin-bottom:20px;">
+  <h1>Smart Study Workspace</h1>
+  <p class="text-muted" style="margin:4px 0 0;">Transform any analyzed video, paper, or image into active recall study materials.</p>
+</div>
+
+<div class="card" style="margin-bottom:24px;">
+  <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;">
+    <div style="flex:1;min-width:240px;">
+      <label class="label">Select Source Material</label>
+      <select class="select" id="study-source">
+        {% for v in videos %}
+          <option value="video:{{ v.id }}">Video: {{ v.title }}</option>
+        {% endfor %}
+        {% for d in documents %}
+          <option value="{{ 'image' if d.file_type == 'image' else 'document' }}:{{ d.id }}">{{ 'Image' if d.file_type == 'image' else 'Document' }}: {{ d.title }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div>
+      <label class="label">Notes Style</label>
+      <select class="select" id="notes-style">
+        <option value="detailed">Detailed Notes</option>
+        <option value="short">Short Notes</option>
+        <option value="exam_oriented">Exam-Oriented</option>
+        <option value="bullet_point">Bullet-Point</option>
+        <option value="topic_wise">Topic-Wise</option>
+      </select>
+    </div>
+    <div>
+      <label class="label">Quiz Difficulty</label>
+      <select class="select" id="quiz-diff">
+        <option value="easy">Easy</option>
+        <option value="medium" selected>Medium</option>
+        <option value="hard">Hard</option>
+      </select>
+    </div>
+  </div>
+
+  <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:16px;">
+    <button class="btn btn-primary btn-sm" onclick="genStudy('notes')"><i data-lucide="file-text"></i> Generate Notes</button>
+    <button class="btn btn-secondary btn-sm" onclick="genStudy('flashcards')"><i data-lucide="layers"></i> Generate Flashcards</button>
+    <button class="btn btn-secondary btn-sm" onclick="genStudy('quiz')"><i data-lucide="help-circle"></i> Generate Quiz</button>
+    <button class="btn btn-teal btn-sm" onclick="genStudy('revision')"><i data-lucide="zap"></i> Revision Sheet</button>
+  </div>
+  <div id="study-loading" style="display:none;margin-top:14px;"><div class="spinner"></div></div>
+</div>
+
+<div class="grid" style="grid-template-columns: 280px minmax(0,1fr);gap:20px;">
+  <div class="card" style="height:fit-content;">
+    <h3 style="margin-bottom:12px;">Saved Study Materials</h3>
+    {% if materials %}
+      <div style="display:flex;flex-direction:column;gap:8px;">
+        {% for m in materials %}
+        <a href="/study?material_id={{ m.id }}" class="card-elevated {% if selected_material and selected_material.id == m.id %}badge-purple{% endif %}" style="padding:10px 12px;display:block;">
+          <div style="font-size:13.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">{{ m.title }}</div>
+          <div class="text-muted" style="font-size:11.5px;">{{ m.material_type|upper }}</div>
+        </a>
+        {% endfor %}
+      </div>
+    {% else %}
+      <p class="text-muted" style="font-size:13px;">No study materials generated yet.</p>
+    {% endif %}
+  </div>
+
+  <div class="card" id="study-viewer">
+    {% if selected_material %}
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:16px;">
+        <h2>{{ selected_material.title }}</h2>
+        <div style="display:flex;gap:8px;">
+          {% if selected_material.material_type == 'flashcards' %}
+            <button class="btn btn-secondary btn-sm" onclick="Lumen.downloadFile('/api/export/csv', {study_material_id:{{ selected_material.id }}}, 'flashcards.csv')">Export CSV</button>
+          {% else %}
+            <button class="btn btn-secondary btn-sm" onclick="Lumen.downloadFile('/api/export/pdf', {source_type:'study', source_id:{{ selected_material.id }}}, 'study_material.pdf')">Export PDF</button>
+          {% endif %}
+        </div>
+      </div>
+
+      {% if selected_material.material_type == 'notes' %}
+        <div class="prose" id="notes-render"></div>
+        <script>document.getElementById("notes-render").innerHTML = Lumen.renderMarkdown({{ (selected_material.content.get('markdown', '')) | tojson }});</script>
+
+      {% elif selected_material.material_type == 'flashcards' %}
+        <div id="fc-app">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+            <span class="badge badge-purple" id="fc-counter">Card 1</span>
+            <span class="badge badge-teal" id="fc-status">Click card to flip</span>
+          </div>
+          <div class="flashcard-scene" onclick="flipCard()">
+            <div class="flashcard-inner" id="fc-inner">
+              <div class="flashcard-face">
+                <div class="badge badge-purple" id="fc-topic" style="margin-bottom:12px;"></div>
+                <h2 id="fc-front"></h2>
+              </div>
+              <div class="flashcard-face flashcard-back">
+                <div class="badge badge-teal" style="margin-bottom:12px;">Answer</div>
+                <p id="fc-back" style="font-size:16px;"></p>
+              </div>
+            </div>
+          </div>
+          <div style="display:flex;justify-content:center;gap:10px;flex-wrap:wrap;margin-top:16px;">
+            <button class="btn btn-secondary btn-sm" onclick="prevCard()">Previous</button>
+            <button class="btn btn-secondary btn-sm" onclick="shuffleCards()">Shuffle</button>
+            <button class="btn btn-teal btn-sm" onclick="markCard('known')">Mark Known</button>
+            <button class="btn btn-ghost btn-sm" onclick="markCard('revision')">Needs Revision</button>
+            <button class="btn btn-primary btn-sm" onclick="nextCard()">Next</button>
+          </div>
+        </div>
+
+      {% elif selected_material.material_type == 'quiz' %}
+        <form id="quiz-form" style="display:flex;flex-direction:column;gap:16px;">
+          {% for q in selected_material.content.get('questions', []) %}
+          <div class="card-elevated">
+            <div style="font-weight:600;margin-bottom:10px;">Q{{ loop.index }}. {{ q.get('question', '') }} <span class="badge">{{ q.get('type', 'mcq') }}</span></div>
+            {% if q.get('options') %}
+              <div style="display:flex;flex-direction:column;gap:6px;">
+                {% for opt in q.get('options', []) %}
+                <label style="display:flex;gap:8px;align-items:center;cursor:pointer;">
+                  <input type="radio" name="q_{{ loop.index0 if false else q.get('id', loop.index) }}" value="{{ opt }}" />
+                  <span>{{ opt }}</span>
+                </label>
+                {% endfor %}
+              </div>
+            {% else %}
+              <input class="input" name="q_{{ q.get('id', loop.index) }}" placeholder="Type your answer..." />
+            {% endif %}
+          </div>
+          {% endfor %}
+          <button type="submit" class="btn btn-primary">Submit Quiz</button>
+        </form>
+        <div id="quiz-results" style="display:none;margin-top:20px;"></div>
+
+      {% elif selected_material.material_type == 'revision' %}
+        {% set rev = selected_material.content %}
+        <div class="grid grid-2">
+          <div class="card-elevated"><h3>Definitions</h3><ul>{% for d in rev.get('important_definitions', []) %}<li><strong>{{ d.term }}:</strong> {{ d.definition }}</li>{% endfor %}</ul></div>
+          <div class="card-elevated"><h3>Key Facts</h3><ul>{% for f in rev.get('key_facts', []) %}<li>{{ f }}</li>{% endfor %}</ul></div>
+          <div class="card-elevated"><h3>Common Mistakes</h3><ul>{% for c in rev.get('common_mistakes', []) %}<li>{{ c }}</li>{% endfor %}</ul></div>
+          <div class="card-elevated"><h3>Test Yourself</h3><ol>{% for t in rev.get('test_questions', []) %}<li><strong>{{ t.question }}</strong><br><span class="text-muted">{{ t.answer }}</span></li>{% endfor %}</ol></div>
+        </div>
+      {% endif %}
+    {% else %}
+      <div style="text-align:center;padding:48px 16px;">
+        <i data-lucide="graduation-cap" style="width:38px;height:38px;color:var(--accent-secondary);margin-bottom:10px;"></i>
+        <h3>Select a source above to generate study materials</h3>
+        <p class="text-muted">Create notes, interactive flashcards, graded quizzes, or condensed revision sheets.</p>
+      </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  async function genStudy(kind) {
+    const srcVal = document.getElementById("study-source").value;
+    if (!srcVal) return Lumen.toast("Please analyze a video or document first.", "error");
+    const [source_type, source_id_str] = srcVal.split(":");
+    const source_id = Number(source_id_str);
+    document.getElementById("study-loading").style.display = "block";
+
+    let url = `/api/study/generate-${kind}`;
+    let body = { source_type, source_id };
+    if (kind === "notes") body.style = document.getElementById("notes-style").value;
+    if (kind === "quiz") body.difficulty = document.getElementById("quiz-diff").value;
+
+    try {
+      const res = await Lumen.apiFetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      Lumen.toast("Study material generated!", "success");
+      window.location.href = `/study?material_id=${res.id}`;
+    } catch (err) {
+      Lumen.toast(err.message, "error");
+      document.getElementById("study-loading").style.display = "none";
+    }
+  }
+
+  {% if selected_material and selected_material.material_type == 'flashcards' %}
+  let cards = {{ (selected_material.content.get('cards', [])) | tojson }};
+  let fcIdx = 0;
+  const fcState = {};
+  function renderCard() {
+    if (!cards.length) return;
+    const c = cards[fcIdx];
+    document.getElementById("fc-inner").classList.remove("flipped");
+    document.getElementById("fc-counter").textContent = `Card ${fcIdx + 1} of ${cards.length}`;
+    document.getElementById("fc-topic").textContent = c.topic || "Concept";
+    document.getElementById("fc-front").textContent = c.front || "";
+    document.getElementById("fc-back").textContent = c.back || "";
+    document.getElementById("fc-status").textContent = fcState[fcIdx] || "Click card to flip";
+  }
+  function flipCard() { document.getElementById("fc-inner").classList.toggle("flipped"); }
+  function nextCard() { fcIdx = (fcIdx + 1) % cards.length; renderCard(); }
+  function prevCard() { fcIdx = (fcIdx - 1 + cards.length) % cards.length; renderCard(); }
+  function shuffleCards() { cards.sort(() => Math.random() - 0.5); fcIdx = 0; renderCard(); }
+  function markCard(state) { fcState[fcIdx] = state === "known" ? "Marked Known" : "Needs Revision"; renderCard(); }
+  renderCard();
+  {% endif %}
+
+  {% if selected_material and selected_material.material_type == 'quiz' %}
+  const quizQuestions = {{ (selected_material.content.get('questions', [])) | tojson }};
+  document.getElementById("quiz-form")?.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    let score = 0;
+    const weakTopics = [];
+    const details = quizQuestions.map((q, i) => {
+      const qKey = `q_${q.id || i + 1}`;
+      const ans = (fd.get(qKey) || "").toString().trim();
+      const correct = (q.correct_answer || "").toString().trim();
+      const isRight = ans && ans.toLowerCase() === correct.toLowerCase();
+      if (isRight) score++;
+      else if (q.topic) weakTopics.push(q.topic);
+      return `<div class="card-elevated" style="border-left:3px solid ${isRight ? 'var(--accent-secondary)' : 'var(--danger)'};">
+        <strong>Q${i + 1}: ${Lumen.escapeHtml(q.question)}</strong>
+        <div class="text-muted" style="font-size:13px;margin-top:4px;">Your answer: ${Lumen.escapeHtml(ans || 'No answer')} | Correct: <strong>${Lumen.escapeHtml(correct)}</strong></div>
+        <div class="text-muted" style="font-size:12.5px;margin-top:4px;">${Lumen.escapeHtml(q.explanation || '')}</div>
+      </div>`;
+    });
+    const resBox = document.getElementById("quiz-results");
+    resBox.style.display = "block";
+    resBox.innerHTML = `<div class="card-elevated" style="margin-bottom:14px;"><h3>Score: ${score} / ${quizQuestions.length}</h3>${weakTopics.length ? `<div class="text-muted">Review topics: ${[...new Set(weakTopics)].map(Lumen.escapeHtml).join(", ")}</div>` : ""}</div><div style="display:flex;flex-direction:column;gap:10px;">${details.join("")}</div>`;
+  });
+  {% endif %}
+</script>
+{% endblock %}

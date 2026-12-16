@@ -1,0 +1,39 @@
+# Core Web Framework
+fastapi>=0.115.0
+uvicorn[standard]>=0.32.0
+jinja2>=3.1.4
+python-multipart>=0.0.17
+itsdangerous>=2.2.0
+
+# Database & Validation
+sqlalchemy>=2.0.36
+pydantic>=2.10.0
+email-validator>=2.2.0
+pydantic-settings>=2.6.0
+
+# Environment & HTTP
+python-dotenv>=1.0.1
+httpx>=0.28.0
+
+# AI Providers
+google-genai>=1.0.0
+openai>=1.55.0
+
+# Video & Audio Processing
+youtube-transcript-api>=0.6.3
+yt-dlp>=2024.11.18
+
+# Document, OCR & Export Processing
+pymupdf>=1.25.0
+pdfplumber>=0.11.4
+python-docx>=1.1.2
+pillow>=11.0.0
+pytesseract>=0.3.13
+fpdf2>=2.8.1
+
+# Embeddings & Vector Math
+numpy>=2.1.0
+
+# Testing
+pytest>=8.3.4
+pytest-asyncio>=0.24.0

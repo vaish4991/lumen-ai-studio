@@ -1,0 +1,304 @@
+{% extends "base.html" %}
+{% block title %}Research Paper Analyzer — LUMEN{% endblock %}
+{% block page_subtitle %}Research Paper Intelligence & Cross-Document Analysis{% endblock %}
+
+{% block content %}
+<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:20px;">
+  <div>
+    <h1>Research Paper Intelligence</h1>
+    <p class="text-muted" style="margin:4px 0 0;">Upload PDFs, DOCX, or TXT for 15-section page-grounded analysis, gap finding, and RAG Q&A.</p>
+  </div>
+</div>
+
+<div class="card" style="margin-bottom:24px;">
+  <div id="research-dropzone" class="dropzone">
+    <i data-lucide="file-up" style="width:32px;height:32px;color:var(--accent-primary);margin-bottom:8px;"></i>
+    <div style="font-weight:600;">Drag & drop your research paper here, or click to browse</div>
+    <div class="text-muted" style="font-size:12.5px;margin-top:4px;">Supports PDF (text & scanned OCR), DOCX, and TXT</div>
+    <input type="file" id="research-file-input" accept=".pdf,.docx,.txt" style="display:none;" />
+  </div>
+  <div id="research-loading" style="display:none;margin-top:16px;">
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
+      <div class="spinner"></div>
+      <span class="text-muted" id="research-status-text">Uploading and extracting pages...</span>
+    </div>
+    <div class="progress-bar-track"><div class="progress-bar-fill" id="research-progress-bar" style="width:40%;"></div></div>
+  </div>
+</div>
+
+<div class="grid" style="grid-template-columns: 280px minmax(0,1fr);gap:20px;">
+  <div class="card" style="height:fit-content;">
+    <h3 style="margin-bottom:12px;">Uploaded Documents</h3>
+    {% if documents %}
+      <div style="display:flex;flex-direction:column;gap:8px;">
+        {% for d in documents %}
+        <a href="/research?id={{ d.id }}" class="card-elevated {% if selected_doc and selected_doc.id == d.id %}badge-purple{% endif %}" style="padding:10px 12px;display:block;">
+          <div style="font-size:13.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">{{ d.title }}</div>
+          <div class="text-muted" style="font-size:11.5px;">{{ d.file_type|upper }} • {{ d.page_count }} page(s)</div>
+        </a>
+        {% endfor %}
+      </div>
+    {% else %}
+      <p class="text-muted" style="font-size:13px;">No documents uploaded yet.</p>
+    {% endif %}
+  </div>
+
+  <div>
+    {% if selected_doc %}
+      <div class="card" style="margin-bottom:20px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
+          <div>
+            <h2>{{ selected_doc.title }}</h2>
+            <div class="text-muted" style="font-size:13px;">{{ selected_doc.file_name }} • {{ selected_doc.page_count }} pages • Status: {{ selected_doc.processing_status }}</div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            {% if not selected_analysis %}
+              <button class="btn btn-primary btn-sm" onclick="runResearchAnalysis({{ selected_doc.id }})">Run AI Analysis</button>
+            {% endif %}
+            <button class="btn btn-secondary btn-sm" onclick="Lumen.downloadFile('/api/export/pdf', {source_type:'document', source_id:{{ selected_doc.id }}}, 'research_analysis.pdf')">Export PDF</button>
+            <button class="btn btn-secondary btn-sm" onclick="Lumen.downloadFile('/api/export/text', {source_type:'document', source_id:{{ selected_doc.id }}, format:'docx'}, 'extracted.docx')">Export DOCX</button>
+          </div>
+        </div>
+      </div>
+
+      {% if selected_analysis %}
+        {% set ana = selected_analysis.detailed_analysis %}
+        {% set sec = ana.get('sections', {}) %}
+        {% set ext = ana.get('extraction', {}) %}
+        {% set beg = ana.get('beginner_mode', {}) %}
+        {% set gaps = ana.get('gap_finder', {}) %}
+
+        <div class="card">
+          <div class="tabs" data-tab-group="research-tabs">
+            <button class="tab-btn active" data-tab-target="r-sections">15-Section Analysis</button>
+            <button class="tab-btn" data-tab-target="r-extract">Key Extraction</button>
+            <button class="tab-btn" data-tab-target="r-beginner">Beginner Mode</button>
+            <button class="tab-btn" data-tab-target="r-gaps">Research Gaps</button>
+            <button class="tab-btn" data-tab-target="r-graph">Concept Graph</button>
+            <button class="tab-btn" data-tab-target="r-compare">Cross-Doc Compare</button>
+            <button class="tab-btn" data-tab-target="r-chat">Research Chatbot</button>
+          </div>
+
+          <div id="r-sections" class="tab-panel active" data-tab-panel="research-tabs">
+            <div style="display:flex;flex-direction:column;gap:12px;">
+              {% for key, val in sec.items() %}
+              <details open class="card-elevated">
+                <summary style="cursor:pointer;font-weight:600;">{{ key.replace('_', ' ').title() }}</summary>
+                <p class="text-muted" style="margin:8px 0 0;white-space:pre-line;">{{ val }}</p>
+              </details>
+              {% endfor %}
+            </div>
+          </div>
+
+          <div id="r-extract" class="tab-panel" data-tab-panel="research-tabs">
+            <div class="grid grid-2">
+              <div class="card-elevated">
+                <h3>Top 5 Findings</h3>
+                <ul>
+                  {% for f in ext.get('top_5_findings', []) %}
+                  <li>{{ f.get('finding', '') }} <span class="badge badge-teal">{{ f.get('page_ref', '') }}</span></li>
+                  {% endfor %}
+                </ul>
+              </div>
+              <div class="card-elevated">
+                <h3>Technical Contributions</h3>
+                <ul>{% for c in ext.get('technical_contributions', []) %}<li>{{ c }}</li>{% endfor %}</ul>
+              </div>
+              <div class="card-elevated">
+                <h3>Algorithms & Assumptions</h3>
+                <ul>{% for a in ext.get('algorithms_used', []) %}<li>{{ a }}</li>{% endfor %}</ul>
+                <ul>{% for a in ext.get('assumptions', []) %}<li><em>Assumption:</em> {{ a }}</li>{% endfor %}</ul>
+              </div>
+              <div class="card-elevated">
+                <h3>Real-World Applications</h3>
+                <ul>{% for a in ext.get('real_world_applications', []) %}<li>{{ a }}</li>{% endfor %}</ul>
+              </div>
+            </div>
+          </div>
+
+          <div id="r-beginner" class="tab-panel" data-tab-panel="research-tabs">
+            <div class="grid grid-2">
+              <div class="card-elevated"><h3>Simple Explanation</h3><p class="text-muted">{{ beg.get('simple_explanation', '') }}</p></div>
+              <div class="card-elevated"><h3>Real-World Analogy</h3><p class="text-muted">{{ beg.get('real_world_analogy', '') }}</p></div>
+              <div class="card-elevated"><h3>Concrete Example</h3><p class="text-muted">{{ beg.get('example', '') }}</p></div>
+              <div class="card-elevated"><h3>Why It Matters</h3><p class="text-muted">{{ beg.get('why_it_matters', '') }}</p></div>
+            </div>
+          </div>
+
+          <div id="r-gaps" class="tab-panel" data-tab-panel="research-tabs">
+            <div class="grid grid-2">
+              <div class="card-elevated">
+                <span class="badge badge-teal" style="margin-bottom:8px;">Explicitly Stated by Authors</span>
+                <ul>{% for g in gaps.get('author_stated_gaps', []) %}<li>{{ g }}</li>{% endfor %}</ul>
+              </div>
+              <div class="card-elevated">
+                <span class="badge badge-purple" style="margin-bottom:8px;">AI-Suggested Directions</span>
+                <ul>{% for g in gaps.get('ai_suggested_directions', []) %}<li>{{ g }}</li>{% endfor %}</ul>
+              </div>
+            </div>
+          </div>
+
+          <div id="r-graph" class="tab-panel" data-tab-panel="research-tabs">
+            <div id="research-kg-canvas"></div>
+            <div id="research-kg-detail" class="card-elevated" style="margin-top:12px;">Click any node to inspect the concept.</div>
+          </div>
+
+          <div id="r-compare" class="tab-panel" data-tab-panel="research-tabs">
+            <p class="text-muted">Select 2 or more documents to compare methodologies, findings, and research gaps.</p>
+            <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
+              {% for d in documents %}
+              <label class="badge" style="cursor:pointer;padding:6px 12px;">
+                <input type="checkbox" class="compare-doc-cb" value="{{ d.id }}" {% if d.id == selected_doc.id %}checked{% endif %} /> {{ d.title[:30] }}
+              </label>
+              {% endfor %}
+            </div>
+            <div style="display:flex;gap:8px;">
+              <input class="input" id="compare-question" value="How do their methodologies and findings differ, and what are their combined research gaps?" />
+              <button class="btn btn-primary" onclick="runComparison()">Compare</button>
+            </div>
+            <div id="compare-result" class="card-elevated prose" style="display:none;margin-top:14px;"></div>
+          </div>
+
+          <div id="r-chat" class="tab-panel" data-tab-panel="research-tabs">
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
+              <button class="btn btn-ghost btn-sm" onclick="askResearchQuick('What exactly is this research trying to solve?')">Problem solved</button>
+              <button class="btn btn-ghost btn-sm" onclick="askResearchQuick('Explain the proposed methodology and dataset.')">Methodology & Dataset</button>
+              <button class="btn btn-ghost btn-sm" onclick="askResearchQuick('What are the main limitations?')">Limitations</button>
+            </div>
+            <div id="research-chat-log" style="max-height:320px;overflow-y:auto;display:flex;flex-direction:column;gap:10px;margin-bottom:12px;"></div>
+            <form id="research-chat-form" style="display:flex;gap:8px;">
+              <input class="input" id="research-chat-input" placeholder="Ask about this research paper (RAG with page citations)..." required />
+              <button type="submit" class="btn btn-primary">Ask</button>
+            </form>
+          </div>
+        </div>
+      {% endif %}
+    {% else %}
+      <div class="card" style="text-align:center;padding:56px 24px;">
+        <i data-lucide="file-text" style="width:40px;height:40px;color:var(--accent-secondary);margin-bottom:12px;"></i>
+        <h2>Upload a research paper or technical PDF</h2>
+        <p class="text-muted" style="max-width:440px;margin:8px auto 0;">LUMEN extracts page-numbered text, indexes chunks for RAG, and builds a 15-section evidence-grounded research breakdown.</p>
+      </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const dropzone = document.getElementById("research-dropzone");
+  const fileInput = document.getElementById("research-file-input");
+
+  dropzone.addEventListener("click", () => fileInput.click());
+  dropzone.addEventListener("dragover", (e) => { e.preventDefault(); dropzone.classList.add("dragover"); });
+  dropzone.addEventListener("dragleave", () => dropzone.classList.remove("dragover"));
+  dropzone.addEventListener("drop", (e) => {
+    e.preventDefault();
+    dropzone.classList.remove("dragover");
+    if (e.dataTransfer.files.length) uploadResearchFile(e.dataTransfer.files[0]);
+  });
+  fileInput.addEventListener("change", () => {
+    if (fileInput.files.length) uploadResearchFile(fileInput.files[0]);
+  });
+
+  async function uploadResearchFile(file) {
+    const loader = document.getElementById("research-loading");
+    const statusText = document.getElementById("research-status-text");
+    const bar = document.getElementById("research-progress-bar");
+    loader.style.display = "block";
+    statusText.textContent = `Uploading & extracting ${file.name}...`;
+    bar.style.width = "45%";
+
+    const formData = new FormData();
+    formData.append("file", file);
+
+    try {
+      const up = await Lumen.apiFetch("/api/research/upload", { method: "POST", body: formData });
+      statusText.textContent = "Running 15-section AI Research Intelligence...";
+      bar.style.width = "80%";
+      await Lumen.apiFetch(`/api/research/analyze/${up.document.id}`, { method: "POST" });
+      Lumen.toast("Research paper analyzed!", "success");
+      window.location.href = `/research?id=${up.document.id}`;
+    } catch (err) {
+      Lumen.toast(err.message, "error");
+      loader.style.display = "none";
+    }
+  }
+
+  async function runResearchAnalysis(docId) {
+    const loader = document.getElementById("research-loading");
+    loader.style.display = "block";
+    try {
+      await Lumen.apiFetch(`/api/research/analyze/${docId}`, { method: "POST" });
+      window.location.reload();
+    } catch (err) {
+      Lumen.toast(err.message, "error");
+      loader.style.display = "none";
+    }
+  }
+
+  {% if selected_doc and selected_analysis %}
+  Lumen.renderKnowledgeGraph("research-kg-canvas", {{ selected_analysis.knowledge_graph_json | tojson }}, "research-kg-detail");
+
+  async function runComparison() {
+    const ids = Array.from(document.querySelectorAll(".compare-doc-cb:checked")).map((cb) => Number(cb.value));
+    const question = document.getElementById("compare-question").value.trim();
+    const box = document.getElementById("compare-result");
+    box.style.display = "block";
+    box.innerHTML = `<div class="spinner"></div> Comparing sources...`;
+    try {
+      const res = await Lumen.apiFetch("/api/research/compare", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ document_ids: ids, question }),
+      });
+      box.innerHTML = Lumen.renderMarkdown(res.answer || JSON.stringify(res, null, 2));
+    } catch (err) {
+      box.innerHTML = `<span style="color:var(--danger);">${Lumen.escapeHtml(err.message)}</span>`;
+    }
+  }
+
+  let researchConvId = null;
+  function askResearchQuick(text) {
+    document.getElementById("research-chat-input").value = text;
+    document.getElementById("research-chat-form").dispatchEvent(new Event("submit"));
+  }
+
+  document.getElementById("research-chat-form")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const input = document.getElementById("research-chat-input");
+    const log = document.getElementById("research-chat-log");
+    const msg = input.value.trim();
+    if (!msg) return;
+    input.value = "";
+    log.innerHTML += `<div class="card-elevated" style="align-self:flex-end;max-width:80%;padding:10px 14px;">${Lumen.escapeHtml(msg)}</div>`;
+    const thinking = document.createElement("div");
+    thinking.className = "card-glass";
+    thinking.style.cssText = "padding:10px 14px;display:flex;align-items:center;gap:10px;";
+    thinking.innerHTML = `<div class="spinner"></div><span class="text-muted">Searching paper &amp; thinking...</span>`;
+    log.appendChild(thinking);
+    log.scrollTop = log.scrollHeight;
+    try {
+      const res = await Lumen.apiFetch("/api/chat/message", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          message: msg,
+          conversation_id: researchConvId,
+          content_type: "research",
+          content_id: {{ selected_doc.id }},
+        }),
+      });
+      thinking.remove();
+      researchConvId = res.conversation_id;
+      const refs = (res.message.source_references || []).map((r) => `<span class="badge badge-teal">${Lumen.escapeHtml(r.reference)}</span>`).join(" ");
+      log.innerHTML += `<div class="card-glass prose" style="padding:12px 16px;">${Lumen.renderMarkdown(res.message.content)}<div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap;">${refs}</div></div>`;
+      log.scrollTop = log.scrollHeight;
+    } catch (err) {
+      thinking.remove();
+      Lumen.toast(err.message, "error");
+    }
+  });
+  {% endif %}
+</script>
+{% endblock %}

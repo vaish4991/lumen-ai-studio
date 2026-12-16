@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+{% block title %}Knowledge Library — LUMEN{% endblock %}
+{% block page_subtitle %}Personal Knowledge Management & Saved Intelligence{% endblock %}
+
+{% block content %}
+<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:20px;">
+  <div>
+    <h1>Knowledge Library</h1>
+    <p class="text-muted" style="margin:4px 0 0;">Search, organize, tag, and revisit all your analyzed videos, papers, images, and study sets.</p>
+  </div>
+</div>
+
+<div class="card" style="margin-bottom:20px;">
+  <form method="get" action="/library" style="display:flex;gap:10px;flex-wrap:wrap;">
+    <input class="input" name="q" value="{{ search }}" placeholder="Search by title or channel..." style="flex:1;min-width:220px;" />
+    <select class="select" name="type" style="width:auto;">
+      <option value="all" {% if filter_type == 'all' %}selected{% endif %}>All Types</option>
+      <option value="video" {% if filter_type == 'video' %}selected{% endif %}>Videos</option>
+      <option value="research" {% if filter_type == 'research' %}selected{% endif %}>Research Papers</option>
+      <option value="image" {% if filter_type == 'image' %}selected{% endif %}>Images</option>
+      <option value="notes" {% if filter_type == 'notes' %}selected{% endif %}>Notes</option>
+      <option value="flashcards" {% if filter_type == 'flashcards' %}selected{% endif %}>Flashcards</option>
+      <option value="quiz" {% if filter_type == 'quiz' %}selected{% endif %}>Quizzes</option>
+    </select>
+    <select class="select" name="sort" style="width:auto;">
+      <option value="newest" {% if sort == 'newest' %}selected{% endif %}>Newest First</option>
+      <option value="oldest" {% if sort == 'oldest' %}selected{% endif %}>Oldest First</option>
+    </select>
+    <button type="submit" class="btn btn-primary btn-sm">Filter</button>
+  </form>
+</div>
+
+{% if items %}
+  <div class="grid grid-3">
+    {% for item in items %}
+    <div class="card card-hover" style="display:flex;flex-direction:column;justify-content:space-between;gap:14px;">
+      <div>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+          <span class="badge badge-purple">{{ item.display_type }}</span>
+          <span class="text-muted" style="font-size:12px;">{{ item.folder }}</span>
+        </div>
+        <h3 style="margin-bottom:6px;">{{ item.title }}</h3>
+        <div class="text-muted" style="font-size:13px;">{{ item.subtitle }}</div>
+        {% if item.tags %}
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;">
+          {% for t in item.tags %}<span class="badge badge-teal">#{{ t }}</span>{% endfor %}
+        </div>
+        {% endif %}
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;padding-top:10px;border-top:1px solid var(--border-subtle);">
+        <a href="{{ item.detail_url }}" class="btn btn-secondary btn-sm">Open Details</a>
+        <div style="display:flex;gap:6px;">
+          {% if item.item_type in ('video', 'document') %}
+          <button class="btn btn-ghost btn-sm" onclick="toggleFav('{{ item.item_type }}', {{ item.id }}, {{ 'false' if item.is_favorite else 'true' }})" title="Favorite">
+            {{ '★' if item.is_favorite else '☆' }}
+          </button>
+          {% endif %}
+          <button class="btn btn-ghost btn-sm" style="color:var(--danger);" onclick="deleteLibItem('{{ item.item_type }}', {{ item.id }})" title="Delete">×</button>
+        </div>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+{% else %}
+  <div class="card" style="text-align:center;padding:56px 24px;">
+    <i data-lucide="library" style="width:38px;height:38px;color:var(--accent-primary);margin-bottom:10px;"></i>
+    <h3>No matching items in your library</h3>
+    <p class="text-muted">Analyze a YouTube video or upload a research paper to start building your knowledge library.</p>
+  </div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+  async function toggleFav(itemType, itemId, fav) {
+    await Lumen.apiFetch("/api/library/save", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ item_type: itemType, item_id: itemId, is_favorite: fav }),
+    });
+    window.location.reload();
+  }
+  async function deleteLibItem(itemType, itemId) {
+    if (!confirm("Delete this item permanently?")) return;
+    await Lumen.apiFetch(`/api/library/${itemId}?item_type=${itemType}`, { method: "DELETE" });
+    Lumen.toast("Deleted", "success");
+    window.location.reload();
+  }
+</script>
+{% endblock %}

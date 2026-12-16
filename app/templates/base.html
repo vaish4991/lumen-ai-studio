@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{% block title %}LUMEN — AI Knowledge Intelligence Studio{% endblock %}</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23182235'/%3E%3Cpath d='M16 6L24 16L16 26L8 16Z' stroke='%239B8CFF' stroke-width='2' fill='none'/%3E%3Ccircle cx='16' cy='16' r='3' fill='%236BE7CF'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/css/design-system.css" />
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+  {% block head %}{% endblock %}
+</head>
+<body>
+  <div class="lumen-ambient"></div>
+
+  {% block layout %}
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-brand">
+        <a href="/dashboard" class="brand-link">
+          <svg width="28" height="28" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+            <rect width="32" height="32" rx="9" fill="#182235" stroke="rgba(155,140,255,0.45)"/>
+            <path d="M16 6L24 16L16 26L8 16L16 6Z" stroke="#9B8CFF" stroke-width="2" fill="rgba(155,140,255,0.16)"/>
+            <circle cx="16" cy="16" r="3" fill="#6BE7CF"/>
+          </svg>
+          <span class="brand-text">LUMEN</span>
+        </a>
+        <button id="sidebar-collapse-btn" class="btn btn-ghost btn-sm" title="Collapse sidebar">
+          <i data-lucide="panel-left-close"></i>
+        </button>
+      </div>
+
+      <nav class="sidebar-nav">
+        <a href="/dashboard" class="nav-item {% if active_page == 'dashboard' %}active{% endif %}">
+          <i data-lucide="layout-dashboard"></i><span class="nav-label">Overview</span>
+        </a>
+        <a href="/video" class="nav-item {% if active_page == 'video' %}active{% endif %}">
+          <i data-lucide="video"></i><span class="nav-label">Video Analyzer</span>
+        </a>
+        <a href="/research" class="nav-item {% if active_page == 'research' %}active{% endif %}">
+          <i data-lucide="file-text"></i><span class="nav-label">Research Analyzer</span>
+        </a>
+        <a href="/image" class="nav-item {% if active_page == 'image' %}active{% endif %}">
+          <i data-lucide="scan-eye"></i><span class="nav-label">Image Intelligence</span>
+        </a>
+        <a href="/assistant" class="nav-item {% if active_page == 'assistant' %}active{% endif %}">
+          <i data-lucide="sparkles"></i><span class="nav-label">AI Assistant</span>
+        </a>
+        <a href="/library" class="nav-item {% if active_page == 'library' %}active{% endif %}">
+          <i data-lucide="library"></i><span class="nav-label">My Library</span>
+        </a>
+        <a href="/study" class="nav-item {% if active_page == 'study' %}active{% endif %}">
+          <i data-lucide="graduation-cap"></i><span class="nav-label">Study Workspace</span>
+        </a>
+        <a href="/settings" class="nav-item {% if active_page == 'settings' %}active{% endif %}">
+          <i data-lucide="settings"></i><span class="nav-label">Settings</span>
+        </a>
+      </nav>
+
+      {% if user %}
+      <div class="sidebar-footer">
+        <div class="user-pill">
+          <div class="user-avatar">{{ user.name[0]|upper }}</div>
+          <div class="user-meta">
+            <div class="user-name">{{ user.name }}</div>
+            <div class="user-email">{{ user.email }}</div>
+          </div>
+        </div>
+        <button id="logout-btn" class="btn btn-ghost btn-sm" style="justify-content:flex-start;">
+          <i data-lucide="log-out"></i><span class="nav-label">Sign Out</span>
+        </button>
+      </div>
+      {% endif %}
+    </aside>
+
+    <div class="main-workspace">
+      <header class="topbar">
+        <div style="display:flex;align-items:center;gap:12px;">
+          <button id="mobile-menu-btn" class="btn btn-ghost btn-sm mobile-menu-btn">
+            <i data-lucide="menu"></i>
+          </button>
+          <span class="text-muted" style="font-size:13px;">{% block page_subtitle %}AI Knowledge Intelligence Studio{% endblock %}</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:10px;">
+          <a href="/video" class="btn btn-secondary btn-sm"><i data-lucide="plus"></i> Video</a>
+          <a href="/research" class="btn btn-primary btn-sm"><i data-lucide="upload"></i> Upload Paper</a>
+        </div>
+      </header>
+
+      <main class="page-container">
+        {% block content %}{% endblock %}
+      </main>
+    </div>
+  </div>
+  {% endblock %}
+
+  <div id="toast-container" class="toast-container"></div>
+  <script src="/static/js/app.js"></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>
